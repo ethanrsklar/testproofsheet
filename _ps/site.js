@@ -1,0 +1,163 @@
+// Behaviour for published sites. No dependencies, no tracking.
+(function () {
+  var d = document, body = d.body;
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || d).querySelectorAll(s)); };
+  var calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  // headings set to fill the width
+  function fit() { $$('.sz-fit,.fbig').forEach(function (h) { var p = h.parentNode, cs = getComputedStyle(p), w = p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); h.style.fontSize = '100px'; h.style.display = 'inline-block'; var k = h.offsetWidth; h.style.display = ''; if (k && w) h.style.fontSize = Math.min(100 * w / k * 0.995, innerHeight * 0.5) + 'px'; }); }
+  fit(); addEventListener('resize', fit); if (d.fonts) d.fonts.ready.then(fit);
+
+  // menu
+  var mb = d.querySelector('.mb');
+  function menu(open) { body.classList.toggle('menu-open', open); mb.setAttribute('aria-expanded', open); mb.firstChild.textContent = open ? 'Close' : 'Menu'; }
+  if (mb) {
+    mb.addEventListener('click', function () { menu(!body.classList.contains('menu-open')); });
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && body.classList.contains('menu-open')) { menu(false); mb.focus(); } });
+    $$('.fold>button').forEach(function (b) {
+      b.addEventListener('click', function () { var o = b.getAttribute('aria-expanded') !== 'true'; $$('.fold>button').forEach(function (x) { x.setAttribute('aria-expanded', x === b && o); }); });
+    });
+    d.addEventListener('click', function (e) { if (!e.target.closest('.fold')) $$('.fold>button').forEach(function (x) { x.setAttribute('aria-expanded', 'false'); }); });
+    d.addEventListener('keydown', function (e) { var f = e.key === 'Escape' && d.activeElement.closest && d.activeElement.closest('.fold'); if (f) { f.firstChild.setAttribute('aria-expanded', 'false'); f.firstChild.focus(); } });
+    $$('#nav a').forEach(function (a) { a.addEventListener('click', function () { menu(false); }); });
+  }
+  // the year in the copyright line moves forward by itself
+  $$('[data-year]').forEach(function (n) { var y = new Date().getFullYear(), from = +n.dataset.from; if (y > +n.dataset.year) n.textContent = (from && from < y ? from + '\u2013' : '') + y; });
+  $$('[data-top]').forEach(function (n) { n.addEventListener('click', function (e) { e.preventDefault(); scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' }); }); });
+
+  // a header that hides going down and returns going up
+  var bk = d.querySelector('.hd.back');
+  if (bk) { var ly = scrollY; addEventListener('scroll', function () { var y = Math.max(0, scrollY); if (Math.abs(y - ly) < 6) return; bk.classList.toggle('away', y > ly && y > 140 && !bk.contains(d.activeElement)); ly = y; }, { passive: true }); }
+  var over = d.querySelector('.hd.over.sticky,.hd.shr');
+  if (over) { var shr = over.classList.contains('shr'), sc = function () { over.classList.toggle('scrolled', scrollY > (shr && over.classList.contains('scrolled') ? 8 : 60)); }; addEventListener('scroll', sc, { passive: true }); sc(); }
+
+  // sections scrolling in
+  if (body.classList.contains('mo') && 'IntersectionObserver' in window && !calm) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.remove('wait'); io.unobserve(e.target); } }); }, { rootMargin: '0px 0px -12% 0px' });
+    $$('.s').forEach(function (s, i) { if (i && s.getBoundingClientRect().top > innerHeight * 0.8) { s.classList.add('wait'); io.observe(s); } });
+  }
+
+  // lightbox
+  var box, list, at, opener;
+  function show(i) {
+    at = (i + list.length) % list.length;
+    var b = list[at], im = box.querySelector('img');
+    im.src = b.dataset.full; im.alt = b.dataset.alt;
+    box.querySelector('p').textContent = b.dataset.cap;
+    box.querySelector('.c').textContent = (at + 1) + ' / ' + list.length;
+    [1, -1].forEach(function (k) { var n = list[(at + k + list.length) % list.length]; if (n) new Image().src = n.dataset.full; });
+  }
+  function openBox(btn) {
+    if (!box) {
+      box = d.createElement('dialog'); box.className = 'lbx'; box.tabIndex = -1; box.autofocus = true; box.setAttribute('aria-label', 'Image viewer');
+      var ic = function (p) { return '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="' + p + '" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'; };
+      box.innerHTML = '<img alt=""><span class="c"></span><p></p><button class="p" aria-label="Previous image">' + ic('M15 4l-8 8 8 8') + '</button><button class="n" aria-label="Next image">' + ic('M9 4l8 8-8 8') + '</button><button class="x" aria-label="Close">' + ic('M5 5l14 14M19 5L5 19') + '</button>';
+      body.appendChild(box);
+      box.querySelector('.p').onclick = function () { show(at - 1); };
+      box.querySelector('.n').onclick = function () { show(at + 1); };
+      box.querySelector('.x').onclick = function () { box.close(); };
+      box.addEventListener('click', function (e) { if (e.target === box) box.close(); });
+      box.addEventListener('close', function () { body.style.overflow = ''; if (opener) opener.focus(); });
+      box.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') show(at - 1); if (e.key === 'ArrowRight') show(at + 1); });
+      var x0 = null;
+      box.addEventListener('touchstart', function (e) { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+      box.addEventListener('touchend', function (e) { if (x0 === null) return; var dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 44) show(at + (dx < 0 ? 1 : -1)); x0 = null; });
+    }
+    opener = btn;
+    list = $$('.lb', btn.closest('.g')).filter(function (b) { return !b.closest('[inert]'); }).sort(function (a, b) { return (+a.parentNode.style.order || 0) - (+b.parentNode.style.order || 0); });
+    var multi = list.length > 1 ? '' : 'none';
+    ['.p', '.n', '.c'].forEach(function (s) { box.querySelector(s).style.display = multi; });
+    body.style.overflow = 'hidden'; box.showModal(); show(list.indexOf(btn));
+  }
+
+  d.addEventListener('click', function (e) {
+    var lb = e.target.closest('.lb'); if (lb) return openBox(lb);
+    var yt = e.target.closest('.yt');
+    if (yt) {
+      var f = d.createElement('iframe');
+      f.src = yt.dataset.src + (yt.dataset.src.indexOf('?') < 0 ? '?' : '&') + 'autoplay=1'; f.title = yt.getAttribute('aria-label').slice(5);
+      f.referrerPolicy = 'strict-origin-when-cross-origin'; f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.style.cssText = yt.style.cssText + ';width:100%;height:auto;border:0;display:block';
+      yt.replaceWith(f); f.focus();
+    }
+  });
+
+  // YouTube and Vimeo videos in the background. The still stays until the player says that it is playing, so nothing flashes
+  // and a phone that blocks autoplay keeps the still.
+  // YouTube covers the first three seconds of every start with a title and buttons. Those stay out of sight: near the end a
+  // second player starts behind the first, and takes over once its own cover has cleared.
+  function film(w) {
+    var yt = w.dataset.wv === 'youtube', home = new URL(w.dataset.src).origin, front = null, pair = [], due = false;
+    function player() {
+      var f = d.createElement('iframe'), p = { f: f }, poll, wait;
+      p.say = function (m) { if (f.contentWindow) f.contentWindow.postMessage(yt ? JSON.stringify(m) : m, home); };
+      p.run = function (fn, a) { p.say({ event: 'command', func: fn, args: a || [], id: 1, channel: 'widget' }); };
+      var show = function () { var was = front; if (was === p) return; front = p; due = false; f.style.zIndex = 1; f.classList.add('on'); if (was) { was.f.style.zIndex = 0; setTimeout(function () { was.f.classList.remove('on'); was.run('pauseVideo'); }, 900); } };
+      f.src = w.dataset.src; f.allow = 'autoplay'; f.title = 'Background video'; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true'); f.referrerPolicy = 'strict-origin-when-cross-origin';
+      if (yt) f.addEventListener('load', function () { var n = 0; poll = setInterval(function () { if (n++ > 40) clearInterval(poll); p.say({ event: 'listening', id: 1, channel: 'widget' }); }, 250); });
+      addEventListener('message', function (e) {
+        if (e.source !== f.contentWindow || e.origin !== home) return; var m = e.data; try { if (typeof m === 'string') m = JSON.parse(m); } catch (x) { return; } if (!m) return;
+        if (yt) {
+          clearInterval(poll); if (m.event === 'onError') return f.remove(); var i = m.info; if (!i || typeof i !== 'object') return;
+          if (i.duration) p.len = i.duration; if (i.playerState !== undefined) { clearTimeout(wait); if (i.playerState === 1) wait = setTimeout(show, 3600); }
+          if (front === p && !due && p.len > 8 && i.currentTime > p.len - 5.5) { due = true; var q = pair[0] === p ? pair[1] : pair[0]; if (q) { q.run('seekTo', [0, true]); q.run('playVideo'); } else player(); }
+          return;
+        }
+        if (m.event === 'ready') { ['play', 'timeupdate', 'error'].forEach(function (v) { p.say({ method: 'addEventListener', value: v }); }); p.say({ method: 'getVideoWidth' }); p.say({ method: 'getVideoHeight' }); }
+        if (m.method === 'getVideoWidth' && m.value > 0) w.vw = m.value; if (m.method === 'getVideoHeight' && m.value > 0) w.vh = m.value; if (w.vw && w.vh) w.style.setProperty('--r', w.vw / w.vh);
+        if (m.event === 'play' || m.event === 'timeupdate') show(); if (m.event === 'error') f.remove();
+      });
+      pair.push(p); w.appendChild(f);
+    }
+    player();
+  }
+  if (!calm && !window.PS_STILL) {
+    var films = $$('.wv[data-src]'), fo = 'IntersectionObserver' in window && new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { fo.unobserve(e.target); film(e.target); } }); }, { rootMargin: '200px' });
+    films.forEach(function (w) { if (fo) fo.observe(w); else film(w); });
+  }
+
+  // slideshow
+  $$('.g-slideshow').forEach(function (g) {
+    var s = g.querySelector('.slides'), n = s.children.length, c = g.querySelector('.count'), t;
+    var idx = function () { return Math.round(s.scrollLeft / (s.clientWidth || 1)); };
+    var go = function (i) { s.scrollTo({ left: ((i + n) % n) * s.clientWidth, behavior: calm ? 'auto' : 'smooth' }); };
+    s.addEventListener('scroll', function () { c.textContent = (idx() + 1) + ' / ' + n; }, { passive: true });
+    $$('.sctl button', g).forEach(function (b) { b.addEventListener('click', function () { stop(); go(idx() + +b.dataset.dir); }); });
+    s.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stop(); go(idx() + (e.key === 'ArrowLeft' ? -1 : 1)); } });
+    function stop() { clearInterval(t); t = null; }
+    if (s.dataset.auto && !calm && n > 1) {
+      t = setInterval(function () { if (!d.hidden) go(idx() + 1); }, s.dataset.auto * 1000);
+      ['pointerdown', 'focusin', 'wheel'].forEach(function (ev) { g.addEventListener(ev, stop, { passive: true }); });
+    }
+  });
+
+  // drag to scroll
+  $$('.strip').forEach(function (s) {
+    var x = null, left, moved;
+    s.addEventListener('pointerdown', function (e) { if (e.pointerType !== 'mouse' || e.button) return; x = e.clientX; left = s.scrollLeft; moved = false; });
+    addEventListener('pointermove', function (e) { if (x === null) return; if (Math.abs(e.clientX - x) > 5) { moved = true; s.classList.add('drag'); } if (moved) s.scrollLeft = left - (e.clientX - x); });
+    addEventListener('pointerup', function () { if (x === null) return; x = null; setTimeout(function () { s.classList.remove('drag'); moved = false; }, 0); });
+    s.addEventListener('click', function (e) { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);
+    s.addEventListener('dragstart', function (e) { e.preventDefault(); });
+  });
+
+  $$('.cmp input').forEach(function (i) { var f = function () { i.parentNode.style.setProperty('--x', i.value + '%'); }; i.addEventListener('input', f); });
+
+  if (body.classList.contains('prot')) ['contextmenu', 'dragstart'].forEach(function (ev) { d.addEventListener(ev, function (e) { if (e.target.closest('img,.im,.lbx,.hv')) e.preventDefault(); }); });
+
+  // contact forms
+  $$('form.cf[action="/_ps/form"]').forEach(function (f) {
+    var t0 = Date.now();
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var msg = f.querySelector('.fmsg'), btn = f.querySelector('[type=submit]');
+      var data = { t: Date.now() - t0 };
+      new FormData(f).forEach(function (v, k) { data[k] = k in data ? data[k] + ', ' + v : v; });
+      btn.disabled = true; msg.textContent = 'Sending';
+      fetch(f.getAttribute('action'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); }); })
+        .then(function () { f.reset(); msg.textContent = f.dataset.done; })
+        .catch(function (x) { msg.textContent = x.message || 'Your message was not sent. Check your connection and try again.'; })
+        .then(function () { btn.disabled = false; });
+    });
+  });
+})();
