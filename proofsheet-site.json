@@ -135,7 +135,7 @@
    "since": 2023,
    "owner": "Blue Eye Visual LLC",
    "claim": "All Rights Reserved.",
-   "layout": "row",
+   "layout": "columns",
    "width": "full",
    "pad": "m",
    "scheme": "base",
