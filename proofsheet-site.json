@@ -42,7 +42,7 @@
    "btnCase": "none",
    "btnRadius": 0,
    "btnSize": "m",
-   "motion": "pop"
+   "motion": "rise"
   },
   "header": {
    "sub": "",
