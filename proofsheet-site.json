@@ -1064,7 +1064,7 @@
        "kb": false,
        "still": false,
        "fx": "none",
-       "edge": "none",
+       "edge": "slant",
        "width": "content",
        "align": "left",
        "padTop": "m",
